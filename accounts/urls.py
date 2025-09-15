@@ -1,15 +1,14 @@
 from django.urls import path
-from . import views
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView, TokenRefreshView, TokenBlacklistView
+)
+from .views import signup, me, admin_login
 
 urlpatterns = [
-    # user endpoints
-    path('signup-api/', views.signup_api),
-    path('login-api/', views.login_api),
-    path('check-session/', views.check_session),
-
-    # admin endpoints (prefixed under accounts/)
-    path('admin/login-api/', views.admin_login_api),
-    path('admin/check-session/', views.admin_check_session),
-    path('admin/logout-api/', views.admin_logout_api),
-    path("admin/login-api/", views.admin_login_api, name="admin_login_api"),
+    path('signup/', signup, name='signup'),
+    path('login/', TokenObtainPairView.as_view(), name='login'),          # User login (JWT)
+    path('admin-login/', admin_login, name='admin_login'),                # Admin login (custom)
+    path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path('logout/', TokenBlacklistView.as_view(), name='logout'),
+    path('me/', me, name='me'),
 ]
