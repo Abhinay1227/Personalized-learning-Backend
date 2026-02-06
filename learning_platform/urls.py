@@ -11,6 +11,8 @@ urlpatterns = [
     # This mounts both /api/courses/ and /api/enrollments/ from courses/urls.py
     path('api/', include('courses.urls')),
     path('api/ai/', include('ai_engine.urls')),
+    path('api/ai/', include('ai_engine.urls')),
+
 ]
 
 if settings.DEBUG:

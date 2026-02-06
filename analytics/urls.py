@@ -1,6 +1,7 @@
 from django.urls import path
-from .views import students_count_api
+from .views import platform_analytics_api, student_analytics_api
 
 urlpatterns = [
-    path('students/', students_count_api, name='students_count'),  # Only 'students/', not 'analytics/students/'
+    path("overview/", platform_analytics_api, name="platform_analytics"),
+    path("student/", student_analytics_api, name="student_analytics"),
 ]
