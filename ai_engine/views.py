@@ -1,70 +1,88 @@
+from django.db.models import Avg
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from courses.models import Course, Enrollment, LessonProgress
+from courses.models import Course, Enrollment, LessonProgress, QuizAttempt
 
-@api_view(['GET'])
+
+def _determine_learner_tier(user):
+    completed = LessonProgress.objects.filter(user=user, completed=True).count()
+    attempts = QuizAttempt.objects.filter(user=user).order_by("submitted_at")
+    avg_score = float(attempts.aggregate(avg=Avg("score"))["avg"] or 0.0)
+    latest_risk = attempts.last().risk_level if attempts.exists() else "No Data"
+
+    if latest_risk == "High Risk" or (attempts.exists() and avg_score < 50):
+        level = "Beginner"
+        insight = (
+            f"Your quiz average is {avg_score:.1f}% (High Risk). "
+            "Reinforcing core fundamentals will improve retention."
+        )
+        recommendation = "Review foundational modules and retake quizzes before advancing."
+    elif completed >= 15 and avg_score >= 75 and latest_risk == "Low Risk":
+        level = "Advanced"
+        insight = f"Strong mastery ({avg_score:.1f}% avg across {completed} completed lessons)."
+        recommendation = "You are ready for advanced specialization modules."
+    elif completed >= 5 or avg_score >= 50:
+        level = "Intermediate"
+        insight = f"Steady progress ({completed} lessons completed, {avg_score:.1f}% quiz avg)."
+        recommendation = "Bridge remaining topic gaps with intermediate courses and module quizzes."
+    else:
+        level = "Beginner"
+        insight = "You are just getting started. Building a daily lesson habit is key."
+        recommendation = "Complete introductory lessons and attempt your first module quiz."
+
+    return level, insight, recommendation, completed, avg_score, latest_risk
+
+
+@api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def ai_insights_api(request):
     user = request.user
-
-    completed = LessonProgress.objects.filter(
-        user=user, completed=True
-    ).count()
-
     enrolled = Enrollment.objects.filter(user=user).count()
-
-    if completed < 5:
-        insight = "You are just getting started. Focus on one lesson daily."
-        level = "Beginner"
-        recommendation = "Complete basic lessons regularly to build consistency."
-    elif completed < 15:
-        insight = "Good progress! Try quizzes to strengthen understanding."
-        level = "Intermediate"
-        recommendation = "Attempt quizzes and revise weak topics."
-    else:
-        insight = "Excellent consistency. You are ready for advanced topics."
-        level = "Advanced"
-        recommendation = "Explore advanced modules and challenge yourself."
+    level, insight, recommendation, completed, avg_score, latest_risk = _determine_learner_tier(user)
 
     return Response({
         "completed_lessons": completed,
         "enrolled_courses": enrolled,
+        "average_quiz_score": round(avg_score, 2),
+        "risk_level": latest_risk,
         "ai_level": level,
         "insight": insight,
-        "recommendation": recommendation  # ✅ ADD THIS
+        "recommendation": recommendation,
     })
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def ai_recommendation_api(request):
     user = request.user
+    level, _, message, _, avg_score, latest_risk = _determine_learner_tier(user)
 
-    completed_lessons = LessonProgress.objects.filter(
-        user=user, completed=True
-    ).count()
+    enrolled_ids = Enrollment.objects.filter(user=user).values_list("course_id", flat=True)
 
-    if completed_lessons < 5:
-        level = "Beginner"
-        message = "Focus on fundamentals before moving ahead."
-    elif completed_lessons < 15:
-        level = "Intermediate"
-        message = "You are doing well. Time to increase difficulty."
-    else:
-        level = "Advanced"
-        message = "Excellent progress. Ready for advanced challenges."
+    recommended_courses = (
+        Course.objects.filter(level=level)
+        .exclude(id__in=enrolled_ids)
+        .order_by("-rating", "-created_at")[:3]
+    )
 
-    recommended_courses = Course.objects.filter(level=level)[:3]
+    if not recommended_courses.exists():
+        recommended_courses = (
+            Course.objects.exclude(id__in=enrolled_ids)
+            .order_by("-rating", "-created_at")[:3]
+        )
 
     return Response({
         "level": level,
+        "risk_level": latest_risk,
+        "average_quiz_score": round(avg_score, 2),
         "message": message,
         "recommended_courses": [
             {
                 "id": c.id,
                 "title": c.title,
                 "level": c.level,
+                "rating": float(c.rating),
                 "duration": c.duration_hours,
             }
             for c in recommended_courses

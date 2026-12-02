@@ -92,3 +92,7 @@ class QuizAttempt(models.Model):
     quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE)
     score = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     submitted_at = models.DateTimeField(auto_now_add=True)
+    risk_level = models.CharField(max_length=20, null=True, blank=True)
+    recommendation = models.CharField(max_length=30, null=True, blank=True)
+
+
