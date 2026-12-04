@@ -1,0 +1,17 @@
+\begin{table}[htbp]
+\caption{ROC AUC for at-risk prediction by cutoff day (core3 features), mean $\pm$ std over grouped 5-fold CV}
+\label{tab:cv_core3}
+\centering\scriptsize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Day} & \textbf{Logistic Regression} & \textbf{Random Forest} & \textbf{Gradient Boosting} \\
+\midrule
+30 & 0.660 $\pm$ 0.007 & 0.692 $\pm$ 0.006 & 0.695 $\pm$ 0.006 \\
+60 & 0.756 $\pm$ 0.008 & 0.779 $\pm$ 0.005 & 0.780 $\pm$ 0.005 \\
+90 & 0.784 $\pm$ 0.008 & 0.813 $\pm$ 0.009 & 0.813 $\pm$ 0.009 \\
+120 & 0.810 $\pm$ 0.006 & 0.843 $\pm$ 0.006 & 0.844 $\pm$ 0.006 \\
+180 & 0.851 $\pm$ 0.005 & 0.897 $\pm$ 0.007 & 0.898 $\pm$ 0.007 \\
+240 & 0.874 $\pm$ 0.005 & 0.920 $\pm$ 0.005 & 0.919 $\pm$ 0.005 \\
+\bottomrule
+\end{tabular}
+\end{table}

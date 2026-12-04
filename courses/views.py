@@ -14,15 +14,34 @@ from rest_framework.views import APIView
 from .models import Choice, Course, Enrollment, Lesson, LessonProgress, Quiz, QuizAttempt
 from .serializers import CourseSerializer, EnrollmentSerializer, QuizSerializer
 
-_RISK_MODEL = None
+_RISK_BUNDLE = None
 
 
 def get_risk_model():
-    global _RISK_MODEL
-    if _RISK_MODEL is None:
-        model_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "risk_model.pkl")
-        _RISK_MODEL = joblib.load(model_path)
-    return _RISK_MODEL
+    global _RISK_BUNDLE
+    if _RISK_BUNDLE is None:
+        base_dir = os.path.dirname(os.path.dirname(__file__))
+        v2_path = os.path.join(base_dir, "risk_model_v2.pkl")
+        v1_path = os.path.join(base_dir, "risk_model.pkl")
+        loaded = joblib.load(v2_path if os.path.exists(v2_path) else v1_path)
+        if isinstance(loaded, dict):
+            _RISK_BUNDLE = {
+                "model": loaded["model"],
+                "tier_low": float(loaded.get("tier_low", 0.33)),
+                "tier_high": float(loaded.get("tier_high", 0.66)),
+                "features": loaded.get(
+                    "features",
+                    ["avg_score", "total_quizzes", "latest_score", "days_since_enrollment"],
+                ),
+            }
+        else:
+            _RISK_BUNDLE = {
+                "model": loaded,
+                "tier_low": 0.33,
+                "tier_high": 0.66,
+                "features": ["avg_score", "total_quizzes", "latest_score", "days_since_enrollment"],
+            }
+    return _RISK_BUNDLE
 
 
 class CourseViewSet(viewsets.ModelViewSet):
@@ -132,21 +151,50 @@ class QuizSubmitView(APIView):
             score=score,
         )
 
-        attempts = QuizAttempt.objects.filter(user=request.user)
-        avg_score = attempts.aggregate(avg=Avg("score"))["avg"] or 0
+        attempts = QuizAttempt.objects.filter(user=request.user).order_by("submitted_at")
+        avg_score = float(attempts.aggregate(avg=Avg("score"))["avg"] or 0.0)
         total_quizzes = attempts.count()
-        latest_score = score
+        latest_score = float(score)
 
-        model = get_risk_model()
-        features = np.array([[float(avg_score), total_quizzes, float(latest_score)]])
-        prediction = int(model.predict(features)[0])
+        # Compute days since enrollment (with fallback to first attempt timestamp)
+        enrollment = None
+        if quiz.module_id and quiz.module.course_id:
+            enrollment = Enrollment.objects.filter(user=request.user, course=quiz.module.course).first()
+        if enrollment is None:
+            enrollment = Enrollment.objects.filter(user=request.user).order_by("enrolled_at").first()
 
-        risk_map = {
-            0: "Low Risk",
-            1: "Medium Risk",
-            2: "High Risk",
-        }
-        risk_level = risk_map[prediction]
+        ref_time = enrollment.enrolled_at if enrollment else attempts.first().submitted_at
+        days_since_enrollment = max(0.0, (timezone.now() - ref_time).total_seconds() / 86400.0)
+
+        bundle = get_risk_model()
+        model = bundle["model"]
+        n_feats = getattr(model, "n_features_in_", len(bundle["features"]))
+
+        if n_feats == 4:
+            features = np.array([[avg_score, total_quizzes, latest_score, days_since_enrollment]])
+        else:
+            features = np.array([[avg_score, total_quizzes, latest_score]])
+
+        if hasattr(model, "predict_proba") and n_feats == 4:
+            classes = list(getattr(model, "classes_", [0, 1]))
+            at_risk_idx = classes.index(1) if 1 in classes else -1
+            risk_prob = float(model.predict_proba(features)[0][at_risk_idx])
+
+            if risk_prob < bundle["tier_low"]:
+                risk_level = "Low Risk"
+            elif risk_prob < bundle["tier_high"]:
+                risk_level = "Medium Risk"
+            else:
+                risk_level = "High Risk"
+        else:
+            prediction = int(model.predict(features)[0])
+            risk_prob = None
+            risk_map = {
+                0: "Low Risk",
+                1: "Medium Risk",
+                2: "High Risk",
+            }
+            risk_level = risk_map[prediction]
 
         if risk_level == "Low Risk":
             recommendation = "Advanced Content"
@@ -163,8 +211,10 @@ class QuizSubmitView(APIView):
             "score": score,
             "correct": correct,
             "total": total,
-            "average_score": avg_score,
+            "average_score": round(avg_score, 2),
             "total_quizzes": total_quizzes,
+            "days_since_enrollment": round(days_since_enrollment, 1),
+            "risk_probability": round(risk_prob, 4) if risk_prob is not None else None,
             "risk_level": risk_level,
             "recommendation": recommendation,
         })

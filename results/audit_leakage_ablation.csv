@@ -1,0 +1,6 @@
+setting,n,accuracy,f1,auc
+"A. Original protocol (3-tier label from mean score, exams included, pooled per student, random split)",23351,0.8400770712909441,0.8276194451517437,
+A2. + label no longer depends on an input feature,23351,0.841789766645258,0.7911839502684375,0.9068635202644328
+A3. + exams and banked results removed from features,23285,0.8329396607257892,0.778094694808899,0.8990370669562103
+"A4. + one row per enrollment, grouped-by-student CV (whole course visible)",32593,0.888288874858065,0.8881314846144726,0.9528887869101318
+"A5. + early prediction at day 90, students already withdrawn removed",25558,0.7570329036973327,0.6577776825594254,0.8127418154416549

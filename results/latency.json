@@ -1,0 +1,8 @@
+{
+  "mean_ms": 4.1485147249997,
+  "p95_ms": 4.985279149968845,
+  "n_calls": 1000,
+  "machine": "macOS-26.6.2-arm64-arm-64bit",
+  "processor": "arm",
+  "model_file_mb": 17.993214
+}
